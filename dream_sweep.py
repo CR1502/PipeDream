@@ -17,7 +17,7 @@ OUTPUT_DIR = Path("outputs")
 TEMPERATURES = [0.1, 0.5, 0.8, 1.0, 1.2, 1.5, 2.0]
 SEED_LENGTH = 10
 DREAM_STEPS = 300
-FLAP_PERIOD = 8
+FLAP_PERIOD = 16
 GRID_TIMESTEPS = [0, 50, 100, 150, 200, 250]
 RANDOM_SEED = 0
 GIF_SCALE = 4
@@ -44,16 +44,26 @@ def load_models(device):
     return vae.to(device).eval(), mdn_rnn.to(device).eval()
 
 
+def episode_length(path):
+    with np.load(path) as episode:
+        return len(episode["z"])
+
+
 def load_seed_episode():
-    for path in sorted(ENCODED_DIR.glob("episode_*.npz")):
-        with np.load(path) as episode:
-            if len(episode["z"]) > SEED_LENGTH:
-                return path, episode["z"].astype(np.float32), episode["actions"].astype(np.float32)
-    raise SystemExit(f"No episode in {ENCODED_DIR} has more than {SEED_LENGTH} frames")
+    paths = sorted(path for path in ENCODED_DIR.glob("*.npz") if not path.name.startswith("."))
+    lengths = [episode_length(path) for path in paths]
+    if not lengths or max(lengths) <= SEED_LENGTH:
+        raise SystemExit(f"No episode in {ENCODED_DIR} has more than {SEED_LENGTH} frames")
+    path = paths[int(np.argmax(lengths))]
+    with np.load(path) as episode:
+        return path, episode["z"].astype(np.float32), episode["actions"].astype(np.float32)
 
 
-def policy_action(t):
-    return 1 if (t // FLAP_PERIOD) % 2 == 0 else 0
+def dream_action(seed_actions, t):
+    index = SEED_LENGTH + t
+    if index < len(seed_actions):
+        return float(seed_actions[index])
+    return 1.0 if t % FLAP_PERIOD == 0 else 0.0
 
 
 @torch.no_grad()
@@ -65,7 +75,7 @@ def dream(mdn_rnn, seed_z, seed_actions, temperature, device):
     z = torch.from_numpy(seed_z[SEED_LENGTH]).view(1, 1, -1).to(device)
     dreamed = []
     for t in range(DREAM_STEPS):
-        action = torch.full((1, 1), float(policy_action(t)), device=device)
+        action = torch.full((1, 1), dream_action(seed_actions, t), device=device)
         log_pi, mu, sigma, hidden = mdn_rnn(z, action, hidden)
         z_next = mdn_rnn.sample(log_pi[:, -1], mu[:, -1], sigma[:, -1], temperature)
         dreamed.append(z_next)
@@ -134,7 +144,8 @@ def main():
     vae, mdn_rnn = load_models(device)
     seed_path, seed_z, seed_actions = load_seed_episode()
     print(f"Device: {device}")
-    print(f"Seed episode: {seed_path} ({len(seed_z)} frames)")
+    real_steps = min(len(seed_actions) - SEED_LENGTH, DREAM_STEPS)
+    print(f"Seed episode: {seed_path} ({len(seed_z)} frames, real actions for {real_steps} of {DREAM_STEPS} dream steps)")
     font = ImageFont.load_default(size=FONT_SIZE)
     dreams = []
     metrics = []
