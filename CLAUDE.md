@@ -13,8 +13,8 @@
 
 | Step | Script | Status |
 |------|--------|--------|
-| 0 | collect_data.py | In progress |
-| 1 | train_vae.py, models/vae_model.py | Not started |
+| 0 | collect_data.py | Done |
+| 1 | train_vae.py, models/vae_model.py | In progress |
 | 2 | encode_dataset.py | Not started |
 | 3 | train_mdn_rnn.py, models/mdn_rnn_model.py | Not started |
 | 4 | dream_sweep.py | Not started |
