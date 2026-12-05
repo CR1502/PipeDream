@@ -21,7 +21,7 @@ PLOT_PATH = "outputs/mdn_rnn_loss.png"
 BATCH_SIZE = 32
 LEARNING_RATE = 1e-3
 MAX_GRAD_NORM = 1.0
-EPOCHS = 30
+EPOCHS = 100
 CHECKPOINT_EVERY = 5
 LOG_2PI = math.log(2 * math.pi)
 

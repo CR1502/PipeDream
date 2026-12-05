@@ -31,6 +31,9 @@ class MDNRNN(nn.Module):
         return log_pi, mu, sigma, hidden
 
     def sample(self, pi, mu, sigma, temperature):
+        if temperature == 0:
+            rows = torch.arange(mu.shape[0], device=mu.device)
+            return mu[rows, pi.argmax(dim=-1)]
         weights = F.softmax(pi / temperature, dim=-1)
         sigma = sigma * temperature ** 0.5
         component = torch.multinomial(weights, 1).squeeze(-1)
