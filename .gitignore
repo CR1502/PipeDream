@@ -8,3 +8,6 @@ node_modules/
 
 # Reference papers
 1803.10122v4.pdf
+
+# Generated data
+data/
