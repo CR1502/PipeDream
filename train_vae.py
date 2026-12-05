@@ -74,8 +74,9 @@ def save_checkpoint(model, optimizer, epoch, loss):
             "epoch": epoch,
             "loss": loss,
         },
-        CHECKPOINT_PATH,
+        CHECKPOINT_PATH + ".tmp",
     )
+    os.replace(CHECKPOINT_PATH + ".tmp", CHECKPOINT_PATH)
 
 
 def load_checkpoint(model, optimizer, device):
