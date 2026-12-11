@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PipeDream: When Temperature Breaks a World Model's Dreams</title>
+<meta name="description" content="PipeDream: an interactive demo of a World Model (VAE + MDN-RNN) dreaming Flappy Bird at nine sampling temperatures. CS 7150 Deep Learning, Team 8.">
+<style>
+html{color-scheme:light}
+:root{
+  --bg:#fbfaf6; --panel:#ffffff; --ink:#14171f; --muted:#4a5060; --line:#d9d6cc;
+  --blue:#0072B2; --orange:#E69F00; --sky:#56B4E9; --green:#009E73; --yellow:#F0E442;
+  --verm:#D55E00; --purple:#CC79A7; --soft:#eef4f9; --navh:64px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth; scroll-padding-top:var(--navh)}
+@media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} }
+body{margin:0; background:var(--bg); color:var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size:22px; line-height:1.45;}
+h1{font-size:64px; line-height:1.05; margin:0 0 16px; letter-spacing:-1px}
+h2{font-size:46px; line-height:1.1; margin:0 0 20px; letter-spacing:-0.5px}
+h3{font-size:30px; margin:0 0 10px}
+p{margin:0 0 14px; max-width:46em}
+a{color:var(--blue)}
+code{font-family: ui-monospace, Menlo, Consolas, monospace; font-size:0.92em; background:#eceae2; padding:1px 6px; border-radius:4px}
+sub,sup{font-size:0.7em}
+
+/* nav */
+nav#top{position:sticky; top:0; z-index:50; height:var(--navh); background:#14171f; color:#fff;
+  display:flex; align-items:center; gap:4px; padding:0 14px; overflow-x:auto; white-space:nowrap}
+nav#top .brand{font-weight:800; font-size:22px; margin-right:6px; color:#fff; text-decoration:none}
+nav#top a.sec{color:#cfd6e4; text-decoration:none; font-size:17px; padding:8px 7px; border-radius:8px}
+nav#top a.sec:hover{background:#2a3040; color:#fff}
+nav#top a.sec.active{background:var(--blue); color:#fff}
+nav#top .spacer{flex:1}
+@media (max-width:1400px){ nav#top .brand{display:none} }
+#presBtn{font-size:17px; padding:7px 10px; border-radius:8px; border:2px solid #fff; background:transparent; color:#fff; cursor:pointer}
+body.presenter #presBtn{background:var(--orange); border-color:var(--orange); color:#000}
+#presInd{color:#fff; font-size:18px; margin-left:10px; display:none}
+body.presenter #presInd{display:inline}
+
+section{padding:56px 5vw 64px; border-bottom:2px solid var(--line); min-height:60vh}
+body.presenter section{min-height:calc(100vh - var(--navh))}
+.kicker{font-size:20px; font-weight:700; color:var(--blue); text-transform:uppercase; letter-spacing:2px; margin-bottom:8px}
+.lead{font-size:30px; line-height:1.3}
+.big{font-size:32px; line-height:1.3; font-weight:700}
+.note{font-size:20px; color:var(--muted)}
+.row{display:flex; gap:40px; flex-wrap:wrap; align-items:flex-start}
+.col{flex:1 1 420px; min-width:0}
+.card{background:var(--panel); border:2px solid var(--line); border-radius:16px; padding:22px 26px}
+.illus{display:inline-block; background:var(--yellow); color:#000; font-weight:800; padding:4px 12px; border-radius:6px; font-size:20px; margin-bottom:10px; border:2px solid #000}
+.real{display:inline-block; background:var(--green); color:#fff; font-weight:800; padding:4px 12px; border-radius:6px; font-size:20px; margin-bottom:10px}
+
+/* dream player */
+.dream{display:block; width:100%; max-width:420px; aspect-ratio:1/1; image-rendering:pixelated; image-rendering:crisp-edges;
+  border:4px solid #14171f; border-radius:8px; background:#56B4E9}
+.taubadge{font-size:34px; font-weight:800; font-variant-numeric:tabular-nums}
+.slider{width:100%; max-width:560px}
+input[type=range]{width:100%; height:44px; accent-color:var(--blue); cursor:pointer}
+.ticks{display:flex; justify-content:space-between; font-size:19px; font-weight:700; max-width:560px; padding:0 6px; font-variant-numeric:tabular-nums}
+.ticks button{background:none; border:none; font:inherit; color:var(--ink); cursor:pointer; padding:4px 2px; border-radius:6px}
+.ticks button.on{background:var(--blue); color:#fff}
+.controls{display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:10px}
+button.btn{font-size:21px; padding:10px 18px; border-radius:10px; border:2px solid var(--blue); background:var(--blue); color:#fff; cursor:pointer; font-weight:700}
+button.btn.ghost{background:#fff; color:var(--blue)}
+.stepread{font-variant-numeric:tabular-nums; font-weight:700; min-width:6.5em}
+select{font-size:22px; padding:8px 12px; border-radius:8px; border:2px solid var(--ink); background:#fff; color:var(--ink)}
+button{color:var(--ink)}
+
+/* hook */
+#hook{display:flex; gap:48px; align-items:center; flex-wrap:wrap; min-height:calc(100vh - var(--navh))}
+#hook .q{font-size:36px; line-height:1.25; font-weight:600; margin:10px 0 20px; max-width:22em}
+#hook .who{font-size:21px; color:var(--muted)}
+#hook .imagined{font-size:24px; font-weight:700; margin-top:18px; border-left:6px solid var(--orange); padding-left:14px}
+.try{display:inline-block; background:var(--orange); color:#000; font-weight:800; padding:4px 12px; border-radius:20px; font-size:20px; margin-bottom:8px}
+
+/* diagram */
+#diagram svg{width:100%; height:auto; max-height:62vh; background:#fff; border:2px solid var(--line); border-radius:16px}
+.block rect{fill:#fff; stroke:#14171f; stroke-width:3; rx:14}
+.block.v rect{fill:#dcebf6}
+.block.m rect{fill:#fde9c8}
+.block.s rect{fill:#e6f3ee}
+.block.d rect{fill:#f4f1e6}
+.block{cursor:pointer}
+.block:hover rect, .block:focus rect, .block.sel rect{stroke:var(--verm); stroke-width:6}
+.block text{font-size:26px; font-weight:700; text-anchor:middle; dominant-baseline:middle; pointer-events:none}
+.block text.sm{font-size:19px; font-weight:500}
+.lab{font-size:19px; fill:#14171f}
+.rowlab{font-size:22px; font-weight:800; fill:var(--blue)}
+.arrow{stroke:#14171f; stroke-width:3; fill:none; marker-end:url(#ah)}
+.arrow.fb{stroke:var(--verm); stroke-dasharray:10 6; marker-end:url(#ahr)}
+.arrow.act{stroke:var(--green); marker-end:url(#ahg)}
+.tabs{display:flex; flex-wrap:wrap; gap:10px; margin:16px 0}
+.tabs button{font-size:20px; padding:8px 14px; border-radius:20px; border:2px solid var(--ink); background:#fff; color:var(--ink); cursor:pointer}
+.tabs button.on{background:#14171f; color:#fff}
+#panel{min-height:200px}
+.archt{font-size:22px; font-weight:800; margin:14px 0 4px}
+.arch{display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:6px 0 6px}
+.ly{border:3px solid #14171f; border-radius:10px; padding:8px 12px; text-align:center; min-width:104px; display:flex; flex-direction:column; justify-content:center; color:var(--ink)}
+.ly b{font-size:20px; line-height:1.2} .ly span{font-size:18px; line-height:1.25}
+.ly.in{background:#f4f1e6} .ly.cv{background:#dcebf6} .ly.ln{background:#fde9c8} .ly.ls{background:#e6f3ee} .ly.out{background:#f3e0ec}
+.stackc{display:flex; flex-direction:column; gap:6px}
+.ar{font-size:30px; font-weight:800; color:#14171f}
+.archnote{font-size:19px; color:var(--muted); margin:0 0 14px}
+.legend{display:flex; flex-wrap:wrap; gap:14px; font-size:18px; margin:4px 0 14px}
+.legend i{display:inline-block; width:18px; height:18px; border:2px solid #14171f; border-radius:4px; vertical-align:-3px; margin-right:6px}
+#panel ul{margin:6px 0 0; padding-left:28px}
+#panel li{margin-bottom:8px}
+.eq{font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size:28px; background:var(--soft); border-radius:10px; padding:12px 18px; margin:10px 0; overflow-x:auto; white-space:nowrap}
+
+/* toy */
+#toyCanvas{width:100%; height:auto; background:#fff; border:2px solid var(--line); border-radius:12px}
+
+/* grid hotspots */
+.figwrap{position:relative; display:inline-block; width:100%}
+.figwrap img{width:100%; display:block; border-radius:8px; background:#fff}
+.hot{position:absolute; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; background:var(--verm); color:#fff;
+  font-weight:800; font-size:24px; border:3px solid #fff; box-shadow:0 0 0 3px #14171f; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0}
+.hot.on{background:#14171f; box-shadow:0 0 0 4px var(--orange)}
+ol.caps{padding-left:0; list-style:none; margin:0}
+ol.caps li{display:flex; gap:12px; padding:10px 12px; border-radius:10px; margin-bottom:6px; cursor:pointer}
+ol.caps li .n{flex:0 0 40px; height:40px; border-radius:50%; background:var(--verm); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800}
+ol.caps li.on{background:#fff3d6; outline:3px solid var(--orange)}
+ol.caps li .see{margin-left:auto; flex:0 0 auto; font-size:18px; padding:4px 10px; border-radius:8px; border:2px solid var(--blue); background:#fff; color:var(--blue); cursor:pointer; align-self:center}
+
+/* table + chart */
+table{border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:22px; background:#fff}
+th,td{border:2px solid var(--line); padding:8px 16px; text-align:right}
+th{background:#14171f; color:#fff; text-align:center}
+tr.hl td{background:#fff3d6}
+#chart{width:100%; height:auto; background:#fff; border:2px solid var(--line); border-radius:12px}
+.keyread{font-size:34px; line-height:1.3; font-weight:800; background:#14171f; color:#fff; border-radius:16px; padding:24px 30px; margin:28px 0; max-width:none}
+.keyread .c{color:#ffb070} .keyread .p{color:#8fd0ff}
+
+.cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(360px,1fr)); gap:18px}
+.dcard{background:#fff; border:2px solid var(--line); border-left:8px solid var(--blue); border-radius:14px; padding:18px 22px}
+.dcard h3{font-size:25px; margin:0 0 8px}
+.dcard p{font-size:21px; margin:0; color:#2a2f3a}
+
+ol.take{font-size:28px; line-height:1.35; padding-left:40px} ol.take li{margin-bottom:18px}
+ul.next{font-size:26px} ul.next li{margin-bottom:10px}
+
+/* quiz */
+.choices{display:grid; grid-template-columns:repeat(2, minmax(150px, 220px)); gap:14px; margin:16px 0}
+.choices button{font-size:30px; font-weight:800; padding:16px; border-radius:12px; border:3px solid #14171f; background:#fff; cursor:pointer}
+.choices button.right{background:var(--green); color:#fff; border-color:var(--green)}
+.choices button.wrong{background:var(--verm); color:#fff; border-color:var(--verm); text-decoration:line-through}
+#quizMsg{font-size:28px; font-weight:800; min-height:1.4em}
+.score{font-size:26px; font-weight:700}
+
+footer{padding:36px 5vw 60px; font-size:20px; color:var(--muted)}
+.loaderr{background:#ffe1d6; border:3px solid var(--verm); padding:12px 16px; border-radius:10px; display:none; margin:10px 0}
+</style>
+</head>
+<body>
+
+<nav id="top" aria-label="Sections">
+  <a class="brand" href="#hook">PipeDream</a>
+  <a class="sec" href="#hook">1 Start</a>
+  <a class="sec" href="#what">2 Dreams</a>
+  <a class="sec" href="#diagram">3 Model</a>
+  <a class="sec" href="#temp">4 Temperature</a>
+  <a class="sec" href="#sweep">5 Compare</a>
+  <a class="sec" href="#results">6 Numbers</a>
+  <a class="sec" href="#why">7 Choices</a>
+  <a class="sec" href="#take">8 Takeaways</a>
+  <a class="sec" href="#next">9 Next</a>
+  <span class="spacer"></span>
+  <button id="presBtn" title="Step through sections with the arrow keys (shortcut: P)">Presenter mode</button>
+  <span id="presInd"></span>
+</nav>
+
+<!-- 1 HOOK -->
+<section id="hook">
+  <div class="col" style="flex:1 1 520px">
+    <div class="kicker">CS 7150 Deep Learning · Team 8</div>
+    <h1>PipeDream</h1>
+    <div class="note" style="font-size:24px; margin-bottom:8px">Measuring When Temperature Breaks a World Model's Dreams in Flappy Bird</div>
+    <p class="q">How far can you push a world model's dreams before they stop looking like the game?</p>
+    <p class="imagined">Everything you see here was imagined by a neural network, not drawn by the game.</p>
+    <p class="who">Jason Zou and Craig Lionel Roberts</p>
+  </div>
+  <div class="col" style="flex:0 1 560px">
+    <span class="try">Try it: drag the slider</span>
+    <canvas class="dream" id="hookCanvas" width="64" height="64" aria-label="Dream generated by our world model"></canvas>
+    <div class="loaderr" id="loadErr">Dream frames did not load. Keep <code>index.html</code> next to the <code>assets</code> folder.</div>
+    <div style="margin-top:12px" class="taubadge">Temperature τ = <span class="tauVal">1</span></div>
+    <div class="slider"><input type="range" min="0" max="8" step="1" value="4" class="tauRange" aria-label="Temperature"></div>
+    <div class="ticks tauTicks"></div>
+    <p class="note" style="margin-top:8px">Low τ: calm and repetitive. High τ: varied, then broken. <a href="#temp">What is temperature?</a></p>
+  </div>
+</section>
+
+<!-- 2 WHAT -->
+<section id="what">
+  <div class="kicker">The idea</div>
+  <h2>What is a world model, and what is a dream?</h2>
+  <div class="row">
+    <div class="col">
+      <p class="lead">A <b>world model</b> is a neural network that learns how a game behaves from recorded play.</p>
+      <p class="lead">Ours follows <i>World Models</i> (Ha &amp; Schmidhuber, 2018). A vision model <b>V</b> compresses each frame into a small code (a list of 32 numbers, called a <b>latent</b>). A memory model <b>M</b> predicts the next code from the current code and the action.</p>
+      <p class="lead">A <b>dream</b> is a rollout where M feeds its own prediction back in, step after step, and V turns each prediction into a frame. The game engine never runs.</p>
+      <p class="lead">World Models also has a controller <b>C</b> that learns to play inside dreams. We built V and M only (<a href="#why">see why</a>).</p>
+    </div>
+    <div class="col" style="flex:0 1 460px">
+      <div class="card">
+        <h3>In one line each</h3>
+        <p><b>V</b> = the eyes: frame → 32 numbers → frame.</p>
+        <p><b>M</b> = the imagination: "given now and the action, what comes next?"</p>
+        <p><b>Temperature τ</b> = how adventurous M's guesses are.</p>
+        <p style="margin:0"><b>Our question:</b> how high can τ go before the dream stops looking like Flappy Bird?</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 DIAGRAM -->
+<section id="diagram">
+  <div class="kicker">The full model</div>
+  <h2>Click any block for the details</h2>
+  <svg viewBox="0 0 1200 540" role="img" aria-label="Pipeline diagram: training on real play, and the dream loop">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#14171f"/></marker>
+      <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#D55E00"/></marker>
+      <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#009E73"/></marker>
+    </defs>
+    <text class="rowlab" x="30" y="36">TOP ROW · Training on real play</text>
+    <g class="block d" data-panel="data" tabindex="0" role="button" aria-label="Real frame: data details">
+      <rect x="30" y="60" width="200" height="90"/><text x="130" y="96">Real frame</text><text class="sm" x="130" y="126">from the game</text></g>
+    <g class="block v" data-panel="v" tabindex="0" role="button" aria-label="V encoder details">
+      <rect x="300" y="60" width="230" height="90"/><text x="415" y="96">V: VAE encoder</text><text class="sm" x="415" y="126">frame → code</text></g>
+    <g class="block v" data-panel="v" tabindex="0" role="button" aria-label="Latent details">
+      <rect x="600" y="60" width="190" height="90"/><text x="695" y="96">Latent z<tspan baseline-shift="sub" font-size="18">t</tspan></text><text class="sm" x="695" y="126">32 numbers</text></g>
+    <g class="block m" data-panel="m" tabindex="0" role="button" aria-label="M MDN-RNN details">
+      <rect x="900" y="60" width="270" height="90"/><text x="1035" y="96">M: MDN-RNN</text><text class="sm" x="1035" y="126">learns what comes next</text></g>
+    <path class="arrow" d="M230 105 L298 105"/>
+    <path class="arrow" d="M530 105 L598 105"/>
+    <path class="arrow" d="M790 105 L898 105"/>
+    <text class="lab" x="845" y="92" text-anchor="middle">trains</text>
+
+    <text class="rowlab" x="30" y="232">BOTTOM ROW · The dream loop (no game engine)</text>
+    <path class="arrow act" d="M140 262 L140 298"/>
+    <text class="lab" x="160" y="276" fill="#009E73" style="fill:#00785a;font-weight:700">replayed real action a<tspan baseline-shift="sub" font-size="14">t</tspan></text>
+    <g class="block m" data-panel="m" tabindex="0" role="button" aria-label="M MDN-RNN details">
+      <rect x="30" y="300" width="220" height="90"/><text x="140" y="336">M: MDN-RNN</text><text class="sm" x="140" y="366">(same M, trained)</text></g>
+    <g class="block s" data-panel="s" tabindex="0" role="button" aria-label="Sampling with temperature details">
+      <rect x="330" y="300" width="270" height="90"/><text x="465" y="336">Sample with</text><text x="465" y="366">temperature τ</text></g>
+    <g class="block v" data-panel="v" tabindex="0" role="button" aria-label="V decoder details">
+      <rect x="680" y="300" width="230" height="90"/><text x="795" y="336">V: VAE decoder</text><text class="sm" x="795" y="366">code → frame</text></g>
+    <g class="block d" data-panel="dream" tabindex="0" role="button" aria-label="Dreamed frame: dream protocol">
+      <rect x="980" y="300" width="190" height="90"/><text x="1075" y="336">Dreamed</text><text x="1075" y="366">frame</text></g>
+    <path class="arrow" d="M250 345 L328 345"/>
+    <path class="arrow" d="M600 345 L678 345"/>
+    <path class="arrow" d="M910 345 L978 345"/>
+    <path id="fbPath" class="arrow fb" d="M465 390 L465 455 Q465 475 445 475 L160 475 Q140 475 140 455 L140 393"/>
+    <text class="lab" x="300" y="508" text-anchor="middle" style="fill:#a84300;font-weight:700">z<tspan baseline-shift="sub" font-size="14">t+1</tspan> fed back as the next input, 300 steps</text>
+    <path id="tok1" d="M140 345 L465 345 L465 455 Q465 475 445 475 L160 475 Q140 475 140 455 L140 345" fill="none" stroke="none"/>
+    <path id="tok2" d="M465 345 L1075 345" fill="none" stroke="none"/>
+    <circle r="13" fill="#D55E00" stroke="#fff" stroke-width="3" class="token"><animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#tok1"/></animateMotion></circle>
+    <circle r="11" fill="#0072B2" stroke="#fff" stroke-width="3" class="token"><animateMotion dur="3.2s" repeatCount="indefinite" keyPoints="0;0;1" keyTimes="0;0.3;1" calcMode="linear"><mpath href="#tok2"/></animateMotion></circle>
+  </svg>
+  <div class="tabs" id="tabs">
+    <button data-panel="data">Data</button>
+    <button data-panel="v">V: vision model</button>
+    <button data-panel="m">M: memory model</button>
+    <button data-panel="s">Sampling with τ</button>
+    <button data-panel="dream">Dream protocol</button>
+  </div>
+  <div class="card" id="panel" aria-live="polite"></div>
+
+  <template id="p-data">
+    <h3>Data</h3>
+<div class="archt">Preprocessing</div><div class="arch"><div class="ly in"><b>Game frame</b><span>288 × 512 RGB</span></div><span class="ar">→</span><div class="ly in"><b>Resize</b><span>64 × 64 RGB</span></div><span class="ar">→</span><div class="ly in"><b>Scale pixels</b><span>to [0, 1]</span></div><span class="ar">→</span><div class="ly cv"><b>V encoder</b><span>→ latent z</span></div></div><div class="archt">Details</div>
+    <ul>
+      <li>Environment: <code>FlappyBird-v0</code> from flappy-bird-gymnasium 0.4.0, rendered as RGB.</li>
+      <li>Each 288 × 512 frame is resized to 64 × 64 RGB, with pixel values scaled to [0, 1].</li>
+      <li>250 episodes, 100,838 frames in total, collection seed 0. (An <b>episode</b> is one game from start to crash or cap.)</li>
+      <li>Episodes end on a crash or at a cap of 500 steps, so lengths differ. Mean length is 403 frames. 199 of the 250 episodes last 310 frames or more. Together the episodes pass 2,356 pipes.</li>
+      <li>80% of episodes use a heuristic that flaps to keep the bird above the next bottom pipe. On 20% of its steps it takes a random action instead, unless that action would crash the bird right away.</li>
+      <li>20% of episodes (50) use a purely random policy. These end after about 50 frames.</li>
+      <li>Game timing: one step is one frame. The bird reaches the first pipe at frame 60, then a new pipe about every 37 frames. A 500-step episode passes at most 12 pipes (a score of 12). A 300-step dream covers about 7 pipes.</li>
+    </ul>
+  </template>
+  <template id="p-v">
+    <h3>V: vision model (convolutional VAE)</h3>
+    <p class="note">A <b>VAE</b> (variational autoencoder) squeezes an image into a short code and learns to rebuild the image from it.</p>
+<div class="legend"><span><i style="background:#f4f1e6"></i>data</span><span><i style="background:#dcebf6"></i>convolution</span><span><i style="background:#fde9c8"></i>linear layer</span><span><i style="background:#e6f3ee"></i>recurrent (LSTM)</span><span><i style="background:#f3e0ec"></i>output</span></div><div class="archt">Encoder: frame → latent z</div><div class="arch"><div class="ly in"><b>Frame</b><span>64 × 64 × 3</span></div><span class="ar">→</span><div class="ly cv" style="min-height:70px"><b>Conv</b><span>32 channels</span></div><span class="ar">→</span><div class="ly cv" style="min-height:90px"><b>Conv</b><span>64 channels</span></div><span class="ar">→</span><div class="ly cv" style="min-height:110px"><b>Conv</b><span>128 channels</span></div><span class="ar">→</span><div class="ly cv" style="min-height:130px"><b>Conv</b><span>256 channels</span></div><span class="ar">→</span><div class="ly in"><b>Feature map</b><span>4 × 4 × 256</span></div><span class="ar">→</span><div class="stackc"><div class="ly ln"><b>Linear → μ</b><span>32</span></div><div class="ly ln"><b>Linear → log σ²</b><span>32</span></div></div><span class="ar">→</span><div class="ly out"><b>z = μ + σ · ε</b><span>32 numbers</span></div></div><p class="archnote">Each convolution: kernel size 4, stride 2, ReLU. Box height grows with channel count.</p><div class="archt">Decoder: latent z → frame</div><div class="arch"><div class="ly out"><b>z</b><span>32 numbers</span></div><span class="ar">→</span><div class="ly ln"><b>Linear</b><span>→ 256 × 4 × 4</span></div><span class="ar">→</span><div class="ly cv"><b>ConvT 1</b><span>upsample</span></div><span class="ar">→</span><div class="ly cv"><b>ConvT 2</b><span>upsample</span></div><span class="ar">→</span><div class="ly cv"><b>ConvT 3</b><span>upsample</span></div><span class="ar">→</span><div class="ly cv"><b>ConvT 4</b><span>+ sigmoid</span></div><span class="ar">→</span><div class="ly in"><b>Frame</b><span>64 × 64 × 3</span></div></div><p class="archnote">ConvT = transposed convolution, which makes the image larger. 4 of them take 4 × 4 back up to 64 × 64.</p><div class="archt">Details</div>
+    <ul>
+      <li>Encoder: 4 convolutional layers with 32, 64, 128 and 256 channels, kernel size 4, stride 2, ReLU. This turns a 64 × 64 × 3 frame into a 4 × 4 × 256 feature map.</li>
+      <li>Two linear layers map that to a mean μ and log-variance log σ² for a 32-dimensional latent. z is sampled with the reparameterization trick: z = μ + σ · ε, with ε ~ N(0, I).</li>
+      <li>Decoder: a linear layer projects z to 256 × 4 × 4, then 4 transposed convolution layers upsample to 64 × 64 × 3, with a sigmoid on the output.</li>
+      <li>Loss: summed squared reconstruction error plus β times the KL divergence to N(0, I), with <b>β = 0.1</b>. (<b>KL divergence</b> measures how far the code's distribution is from a standard normal.)</li>
+      <li>Training: 50 epochs, Adam, learning rate 10<sup>−3</sup>, batch size 64. Final loss 3.98.</li>
+      <li>11 of the 32 latent dimensions are active (average encoder KL above 0.1 nats).</li>
+      <li>After training, the encoder turns every episode into a sequence of latents, 256 frames at a time. These sequences are M's training data.</li>
+    </ul>
+  </template>
+  <template id="p-m">
+    <h3>M: memory model (MDN-RNN)</h3>
+    <p class="note">An <b>MDN-RNN</b> is a recurrent network (here an <b>LSTM</b>, which carries a memory from step to step) topped by a <b>mixture density network</b>, which outputs a blend of several bell curves instead of one guess.</p>
+<div class="legend"><span><i style="background:#f4f1e6"></i>data</span><span><i style="background:#dcebf6"></i>convolution</span><span><i style="background:#fde9c8"></i>linear layer</span><span><i style="background:#e6f3ee"></i>recurrent (LSTM)</span><span><i style="background:#f3e0ec"></i>output</span></div><div class="archt">One step of M</div><div class="arch"><div class="stackc"><div class="ly out"><b>z<sub>t</sub></b><span>32 numbers</span></div><div class="ly in"><b>action a<sub>t</sub></b><span>1 number (0 or 1)</span></div></div><span class="ar">→</span><div class="ly in"><b>Input</b><span>33 numbers</span></div><span class="ar">→</span><div class="ly ls" style="min-height:120px"><b>LSTM</b><span>1 layer<br>256 hidden units</span><span style="font-weight:700">↻ memory carried<br>to the next step</span></div><span class="ar">→</span><div class="ly ln"><b>Linear</b><span>256 → 325</span></div><span class="ar">→</span><div class="stackc"><div class="ly ln"><b>5 mixture log-weights</b><span>log-softmax</span></div><div class="ly ln"><b>5 × 32 means μ</b></div><div class="ly ln"><b>5 × 32 log std. devs</b><span>clamped to [−7, 2]</span></div></div><span class="ar">→</span><div class="ly out"><b>Mixture of 5 Gaussians</b><span>over z<sub>t+1</sub><br>(diagonal, 32-D each)</span></div><span class="ar">→</span><div class="ly cv" style="background:#e6f3ee"><b>Sample with τ</b><span>→ z<sub>t+1</sub></span></div></div><p class="archnote">325 = 5 × (1 + 32 + 32): one weight, 32 means and 32 log std. devs per component.</p><div class="archt">Details</div>
+    <ul>
+      <li>Input at each step: z<sub>t</sub> (32 numbers) plus the action a<sub>t</sub>, a single number that is 0 (no flap) or 1 (flap). That's 33 numbers.</li>
+      <li>One-layer LSTM with 256 hidden units.</li>
+      <li>Mixture density head: a linear layer from 256 to 325 outputs = 5 × (1 + 32 + 32). These are 5 mixture log-weights (log-softmax), 5 × 32 means and 5 × 32 log standard deviations, clamped to [−7, 2] for numerical stability.</li>
+      <li>Each of the 5 components is a diagonal Gaussian over the whole 32-dimensional latent, and the mixture weights are shared across dimensions.</li>
+      <li>Loss: negative log-likelihood of the true next latent z<sub>t+1</sub> under the mixture. Episodes are padded to the longest one in each batch, and a mask keeps the padding out of the loss.</li>
+      <li>Training: 100 epochs, Adam, learning rate 10<sup>−3</sup>, batch size 32, gradient clipping at norm 1.0. The loss fell from 31.04 at epoch 30 to 28.61 at epoch 100.</li>
+    </ul>
+  </template>
+  <template id="p-s">
+    <h3>Sampling with temperature τ</h3>
+    <p>1. Mixture choice (reweight the 5 components, then pick one):</p>
+    <div class="eq">π̃<sub>k</sub>(τ) = exp(log π<sub>k</sub> / τ) / Σ<sub>j</sub> exp(log π<sub>j</sub> / τ), &nbsp; then pick k ~ π̃(τ)</div>
+    <p>2. Next latent (add noise scaled by √τ):</p>
+    <div class="eq">z<sub>t+1</sub> = μ<sub>k</sub> + √τ · σ<sub>k</sub> ⊙ ε, &nbsp; ε ~ N(0, I)</div>
+    <ul>
+      <li>Low τ sharpens the choice of component and narrows the spread. High τ flattens the choice and widens the spread.</li>
+      <li>τ = 1 samples M exactly as trained. τ = 0 is the limit case: take the mean of the most likely component and add no noise.</li>
+    </ul>
+    <p class="note">See it move in <a href="#temp">section 4</a>.</p>
+  </template>
+  <template id="p-dream">
+    <h3>Dream protocol</h3>
+    <ul>
+      <li>Every dream starts from the same real episode, the longest one in the data (episode 4).</li>
+      <li>Warm-up: M reads the episode's first 10 real latents and actions without sampling, so its LSTM memory reflects real play instead of starting empty.</li>
+      <li>The dream starts from the real latent at step 10 and runs for 300 steps, replaying the episode's real actions.</li>
+      <li>All dreams use the same random seed (0), so any difference between two dreams comes from τ alone.</li>
+      <li>Temperatures: τ ∈ {0, 0.1, 0.5, 0.8, 1, 1.2, 1.5, 2, 5}.</li>
+    </ul>
+  </template>
+</section>
+
+<!-- 4 TEMPERATURE -->
+<section id="temp">
+  <div class="kicker">Temperature, interactively</div>
+  <h2>What does τ actually do?</h2>
+  <div class="row">
+    <div class="col" style="flex:1 1 560px">
+      <span class="illus">Illustration, not output from our model</span>
+      <h3>Toy example: how M picks the next step</h3>
+      <p style="font-size:21px">M doesn't make one guess. It makes <b>5 guesses (A to E)</b>. Each has a <b>chance of being picked</b> and some <b>wiggle</b> (random noise). Temperature τ changes both.</p>
+      <canvas id="toyCanvas" width="900" height="620" aria-label="Illustration: five guesses, their pick chances, their spread, and example picks, reshaped by temperature"></canvas>
+      <div class="taubadge" style="font-size:28px; margin-top:8px">Toy τ = <span id="toyVal">1.00</span></div>
+      <input type="range" id="toyRange" min="0" max="5" step="0.05" value="1" aria-label="Toy temperature">
+      <p id="toyMsg" class="card" style="font-size:22px; font-weight:600; margin-top:8px"></p>
+      <p class="note">Colors only tell the 5 guesses apart. Each dot is one example pick, colored by the guess it came from.</p>
+    </div>
+    <div class="col" style="flex:1 1 440px">
+      <span class="real">Our real dreams</span>
+      <h3>The same dream at 9 temperatures</h3>
+      <canvas class="dream" id="tempCanvas" width="64" height="64" aria-label="Dream at the selected temperature"></canvas>
+      <div style="margin-top:10px" class="taubadge">τ = <span class="tauVal">1</span></div>
+      <div class="slider"><input type="range" min="0" max="8" step="1" value="4" class="tauRange" aria-label="Temperature"></div>
+      <div class="ticks tauTicks"></div>
+      <div class="controls">
+        <button class="btn playBtn">Pause</button>
+        <span class="stepread">step <span class="stepVal">0</span> / 299</span>
+      </div>
+      <input type="range" min="0" max="299" step="1" value="0" class="stepRange" aria-label="Dream step">
+      <p class="note">All 9 dreams play in sync, so switching τ keeps the same step.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 5 SWEEP -->
+<section id="sweep">
+  <div class="kicker">The sweep</div>
+  <h2>Compare any two temperatures</h2>
+  <div class="row" style="align-items:flex-end">
+    <div class="col" style="flex:0 1 440px">
+      <label>Left: <select id="selA"></select></label>
+      <canvas class="dream" id="cmpA" width="64" height="64" style="margin-top:10px" aria-label="Left dream"></canvas>
+    </div>
+    <div class="col" style="flex:0 1 440px">
+      <label>Right: <select id="selB"></select></label>
+      <canvas class="dream" id="cmpB" width="64" height="64" style="margin-top:10px" aria-label="Right dream"></canvas>
+    </div>
+    <div class="col" style="flex:1 1 260px">
+      <div class="controls"><button class="btn playBtn">Pause</button><span class="stepread">step <span class="stepVal">0</span> / 299</span></div>
+      <input type="range" min="0" max="299" step="1" value="0" class="stepRange" aria-label="Dream step">
+      <p class="note">Try τ = 0 vs τ = 1: watch the pipe gaps. Try τ = 2 vs τ = 5: watch the pipes fall apart.</p>
+    </div>
+  </div>
+  <h3 style="margin-top:40px">Snapshots from the sweep <span class="note">(rows τ = 0, 0.5, 1, 2, 5; steps 0 to 299)</span></h3>
+  <div class="row">
+    <div class="col" style="flex:1 1 620px">
+      <div class="figwrap" id="gridWrap"><img src="assets/figures/dream_grid.png" alt="Grid of dream frames at five temperatures and seven time steps"></div>
+    </div>
+    <div class="col" style="flex:1 1 380px">
+      <ol class="caps" id="gridCaps"></ol>
+    </div>
+  </div>
+</section>
+
+<!-- 6 RESULTS -->
+<section id="results">
+  <div class="kicker">Results in numbers</div>
+  <h2>Two ways to score a dream</h2>
+  <p class="note">Both use a dream's decoded frames x<sub>1</sub> … x<sub>T</sub> (T = 300, pixels in [0, 1], averaged over the 3 color channels).</p>
+  <div class="row">
+    <div class="col card" style="border-color:var(--verm)">
+      <h3 style="color:var(--verm)">● Frame-to-frame change C</h3>
+      <p>The average absolute change in a pixel's value from one frame to the next. A coherent dream scrolls smoothly, so C stays low. Flicker and smearing raise it.</p>
+    </div>
+    <div class="col card" style="border-color:var(--blue)">
+      <h3 style="color:var(--blue)">■ Pixel variance P</h3>
+      <p>The variance of each pixel's value over the whole dream, averaged over all pixels.</p>
+    </div>
+  </div>
+  <p class="keyread"><span class="c">C rises 10% by τ = 1.2, 22% by τ = 2, and 90% at τ = 5.</span> <span class="p">P stays within about 3% at every τ, so it can't tell a coherent dream from a broken one.</span></p>
+  <div class="row">
+    <div class="col" style="flex:1 1 560px; max-width:860px">
+      <svg id="chart" viewBox="0 0 900 520" role="img" aria-label="Line chart of C and P relative to tau equals 0"></svg>
+    </div>
+    <div class="col" style="flex:0 1 auto">
+      <table id="restable">
+        <thead><tr><th>τ</th><th>C</th><th>P</th><th>C relative<br>to τ = 0</th><th>P relative<br>to τ = 0</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="note" style="margin-top:10px">C comes from the sweep's log. P was computed from the saved dream GIFs.</p>
+    </div>
+  </div>
+  <h3 style="margin-top:40px">Where the change happens</h3>
+  <p class="note">Each pixel's frame-to-frame change, averaged over the dream, for τ = 0, 1, 2 and 5, on one color scale, next to a reference frame.</p>
+  <div class="figwrap" id="mapWrap"><img src="assets/figures/change_maps.png" alt="Maps of where each dream changes, at four temperatures"></div>
+  <ol class="caps" id="mapCaps" style="margin-top:16px"></ol>
+</section>
+
+<!-- 7 WHY -->
+<section id="why">
+  <div class="kicker">Decisions</div>
+  <h2>Why we made these choices</h2>
+    <div class="cards" id="cards"></div>
+</section>
+
+<!-- 8 TAKEAWAYS -->
+<section id="take">
+  <div class="kicker">Takeaways</div>
+  <h2>What we learned</h2>
+  <ol class="take">
+    <li><b>Both ends of the temperature range have a cost.</b> τ = 0 is clean but repeats one pipe. Higher τ adds variety and small flaws. The dreams stay recognizable as the game up to τ = 2 and break down by τ = 5.</li>
+    <li><b>Frame-to-frame change tracks dream quality in this game.</b> Pixel variance does not, because the scrolling pipes dominate it at every temperature.</li>
+    <li><b>Our recognizable range is wider than the band near τ = 1.15</b> where World Models' Doom controllers transferred best. Theirs scores a controller trained in dreams, ours scores the dreams themselves. A dream may still look right at temperatures that are too noisy to train a good policy.</li>
+  </ol>
+  <div class="card" style="border-color:var(--orange); max-width:60em">
+    <b>Limitation:</b> C measures how much a dream moves, not whether the motion is right, so a smooth but wrong dream would still score well.
+  </div>
+</section>
+
+<!-- 9 NEXT -->
+<section id="next">
+  <div class="kicker">What's next</div>
+  <h2>With more time</h2>
+  <ul class="next">
+    <li>Dream at τ between 2 and 5 (such as τ = 3) to locate the break point.</li>
+    <li>Run many seeds and start states for confidence intervals.</li>
+    <li>Dream from episodes the model never trained on.</li>
+    <li>Compare each dream with a seeded replay of the real game.</li>
+    <li>Add a death prediction to M so a controller can be trained inside the dreams.</li>
+  </ul>
+</section>
+
+<footer>
+  <p><b>PipeDream</b> · Team 8 (Jason Zou and Craig Lionel Roberts) · CS 7150 Deep Learning.</p>
+  <p>Full paper: <i>pipedream_report.pdf</i> (ask us) · Based on World Models (Ha &amp; Schmidhuber, 2018). · <a href="#hook">Back to top</a></p>
+  <p>Keyboard: <b>P</b> toggles presenter mode; in presenter mode, arrow keys step through sections.</p>
+</footer>
+
+<script>
+(function(){
+"use strict";
+const TAUS=[0,0.1,0.5,0.8,1,1.2,1.5,2,5];
+const FILES=['0.0','0.1','0.5','0.8','1.0','1.2','1.5','2.0','5.0'];
+const NFRAMES=300, FRAME_MS=40, COLS=20, SZ=64;
+const fmt=t=>String(t);
+
+/* ---------- sprite sheets (lossless 64x64 frames extracted from our GIFs) ---------- */
+const sprites=FILES.map(f=>{const im=new Image(); im.src='assets/sprites/dream_tau_'+f+'.png';
+  im.onerror=()=>{document.getElementById('loadErr').style.display='block'}; return im;});
+
+const state={tau:4, frame:0, playing:true, cmpA:0, cmpB:4, quiz:0};
+const players=[
+  {c:'hookCanvas', idx:()=>state.tau},
+  {c:'tempCanvas', idx:()=>state.tau},
+  {c:'cmpA', idx:()=>state.cmpA},
+  {c:'cmpB', idx:()=>state.cmpB},
+].map(p=>{const el=document.getElementById(p.c); const ctx=el.getContext('2d'); ctx.imageSmoothingEnabled=false; return {...p,el,ctx};});
+
+function drawAll(){
+  const f=state.frame, sx=(f%COLS)*SZ, sy=Math.floor(f/COLS)*SZ;
+  for(const p of players){const im=sprites[p.idx()]; if(im.complete&&im.naturalWidth){p.ctx.drawImage(im,sx,sy,SZ,SZ,0,0,SZ,SZ);}}
+  document.querySelectorAll('.stepVal').forEach(e=>e.textContent=f);
+  document.querySelectorAll('.stepRange').forEach(e=>{if(document.activeElement!==e) e.value=f;});
+}
+let last=performance.now(), acc=0;
+function loop(now){
+  const dt=now-last; last=now;
+  if(state.playing){acc+=dt; if(acc>FRAME_MS){const n=Math.floor(acc/FRAME_MS); acc-=n*FRAME_MS; state.frame=(state.frame+n)%NFRAMES;}}
+  drawAll(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* tau slider(s), linked */
+function setTau(i){state.tau=i;
+  document.querySelectorAll('.tauRange').forEach(r=>r.value=i);
+  document.querySelectorAll('.tauVal').forEach(e=>e.textContent=fmt(TAUS[i]));
+  document.querySelectorAll('.tauTicks button').forEach(b=>b.classList.toggle('on',+b.dataset.i===i));
+}
+document.querySelectorAll('.tauTicks').forEach(t=>{TAUS.forEach((v,i)=>{const b=document.createElement('button'); b.textContent=fmt(v); b.dataset.i=i; b.setAttribute('aria-label','tau '+v); b.onclick=()=>setTau(i); t.appendChild(b);});});
+document.querySelectorAll('.tauRange').forEach(r=>r.addEventListener('input',()=>setTau(+r.value)));
+setTau(4);
+
+/* play/pause + scrubber */
+function setPlaying(p){state.playing=p; document.querySelectorAll('.playBtn').forEach(b=>b.textContent=p?'Pause':'Play');}
+document.querySelectorAll('.playBtn').forEach(b=>b.onclick=()=>setPlaying(!state.playing));
+document.querySelectorAll('.stepRange').forEach(r=>r.addEventListener('input',()=>{setPlaying(false); state.frame=+r.value;}));
+
+/* compare selects */
+['selA','selB'].forEach((id,j)=>{const s=document.getElementById(id);
+  TAUS.forEach((v,i)=>{const o=document.createElement('option'); o.value=i; o.textContent='τ = '+fmt(v); s.appendChild(o);});
+  s.value=j?state.cmpB:state.cmpA; s.onchange=()=>{if(j)state.cmpB=+s.value; else state.cmpA=+s.value;};});
+function showCompare(a,b){state.cmpA=a; state.cmpB=b; document.getElementById('selA').value=a; document.getElementById('selB').value=b;
+  document.getElementById('cmpA').scrollIntoView({behavior:'smooth',block:'center'});}
+
+/* ---------- diagram panels ---------- */
+const panel=document.getElementById('panel');
+function openPanel(key){
+  panel.innerHTML=document.getElementById('p-'+key).innerHTML;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.panel===key));
+  document.querySelectorAll('.block').forEach(b=>b.classList.toggle('sel',b.dataset.panel===key));
+}
+document.querySelectorAll('.block').forEach(b=>{
+  b.addEventListener('click',()=>{openPanel(b.dataset.panel); panel.scrollIntoView({behavior:'smooth',block:'nearest'});});
+  b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault(); openPanel(b.dataset.panel);}});
+});
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>openPanel(b.dataset.panel));
+openPanel('v');
+if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){document.querySelectorAll('.token').forEach(t=>t.remove());}
+
+/* ---------- toy illustration ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const rng=mulberry32(7);
+const TOY={mu:[-3.4,-1.7,0,1.7,3.4], pi:[0.08,0.22,0.40,0.20,0.10], sd:[0.45,0.35,0.40,0.35,0.50],
+  col:['#E69F00','#56B4E9','#009E73','#CC79A7','#0072B2']};
+const NS=60, U=[], E=[];
+for(let i=0;i<NS;i++){U.push(rng()); const u1=Math.max(rng(),1e-9),u2=rng(); E.push(Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2));}
+const toyC=document.getElementById('toyCanvas'), tctx=toyC.getContext('2d');
+function toyWeights(tau){
+  if(tau<=1e-9){const m=TOY.pi.indexOf(Math.max(...TOY.pi)); return TOY.pi.map((_,k)=>k===m?1:0);}
+  const l=TOY.pi.map(p=>Math.log(p)/tau), mx=Math.max(...l), e=l.map(v=>Math.exp(v-mx)), s=e.reduce((a,b)=>a+b,0);
+  return e.map(v=>v/s);
+}
+function drawToy(tau){
+  const W=toyC.width,H=toyC.height, ctx=tctx; ctx.clearRect(0,0,W,H);
+  const x0=30,x1=W-30, xmin=-5.4,xmax=5.4;
+  const X=v=>x0+(v-xmin)/(xmax-xmin)*(x1-x0);
+  const w=toyWeights(tau), s=Math.sqrt(tau), L=['A','B','C','D','E'];
+  const title=(t,y)=>{ctx.fillStyle='#14171f'; ctx.font='bold 25px sans-serif'; ctx.textAlign='left'; ctx.fillText(t,x0,y);};
+  // 1. pick chance bars
+  title('1. Chance each guess gets picked',30);
+  const bBase=190, bH=120;
+  for(let k=0;k<5;k++){const cx=X(TOY.mu[k]); ctx.fillStyle=TOY.col[k]; ctx.fillRect(cx-30,bBase-w[k]*bH,60,w[k]*bH);
+    ctx.fillStyle='#14171f'; ctx.textAlign='center'; ctx.font='bold 22px sans-serif'; ctx.fillText(Math.round(w[k]*100)+'%',cx,bBase-w[k]*bH-8);
+    ctx.font='bold 24px sans-serif'; ctx.fillText(L[k],cx,bBase+28);}
+  ctx.strokeStyle='#14171f'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x0,bBase); ctx.lineTo(x1,bBase); ctx.stroke();
+  // 2. spread curves
+  title('2. Wiggle around each guess',262);
+  const cBase=420, cTop=290, N=400, pdf=(x,m,sd)=>Math.exp(-0.5*((x-m)/sd)**2);
+  for(let k=0;k<5;k++){ctx.strokeStyle=TOY.col[k]; ctx.lineWidth=4; ctx.beginPath();
+    if(tau<=1e-9){const cx=X(TOY.mu[k]); ctx.moveTo(cx,cBase); ctx.lineTo(cx,cTop);}
+    else for(let i=0;i<=N;i++){const x=xmin+(xmax-xmin)*i/N, py=cBase-pdf(x,TOY.mu[k],TOY.sd[k]*s)*(cBase-cTop); i?ctx.lineTo(X(x),py):ctx.moveTo(X(x),py);}
+    ctx.stroke();}
+  ctx.strokeStyle='#14171f'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x0,cBase); ctx.lineTo(x1,cBase); ctx.stroke();
+  // 3. samples
+  title('3. Sixty example picks (same dice rolls at every τ)',478);
+  const cdf=[]; w.reduce((a,b,i)=>(cdf[i]=a+b),0);
+  for(let i=0;i<NS;i++){let k=cdf.findIndex(c=>U[i]<=c); if(k<0)k=4; const x=TOY.mu[k]+s*TOY.sd[k]*E[i];
+    const py=505+(i%6)*20; ctx.beginPath(); ctx.arc(X(Math.max(xmin,Math.min(xmax,x))),py,8,0,7); ctx.fillStyle=TOY.col[k]; ctx.fill(); ctx.strokeStyle='#14171f'; ctx.lineWidth=1.5; ctx.stroke();}
+  ctx.textAlign='left';
+  let msg;
+  if(tau<=1e-9) msg='τ = 0: always picks the favorite (C) with no wiggle. Every pick is identical.';
+  else if(tau<0.7) msg='Low τ: the favorite wins even more often, and the wiggle shrinks. Picks bunch up.';
+  else if(tau<=1.3) msg='τ near 1: chances and wiggle are as M learned them.';
+  else if(tau<=2.5) msg='Higher τ: long-shot guesses win more often, and the wiggle widens. Picks spread out.';
+  else msg='Very high τ: all 5 guesses are nearly equal, and the wiggle is wide. Picks scatter everywhere.';
+  document.getElementById('toyMsg').textContent=msg;
+}
+const toyR=document.getElementById('toyRange');
+toyR.addEventListener('input',()=>{const t=+toyR.value; document.getElementById('toyVal').textContent=t.toFixed(2); drawToy(t);});
+drawToy(1);
+
+/* ---------- hotspots ---------- */
+function hotspots(wrapId,listId,items){
+  const wrap=document.getElementById(wrapId), list=document.getElementById(listId);
+  const sel=i=>{wrap.querySelectorAll('.hot').forEach(h=>h.classList.toggle('on',+h.dataset.i===i)); list.querySelectorAll('li').forEach(l=>l.classList.toggle('on',+l.dataset.i===i));};
+  items.forEach((it,i)=>{
+    (it.pts||[]).forEach(p=>{const b=document.createElement('button'); b.className='hot'; b.textContent=i+1; b.dataset.i=i; b.style.left=p[0]+'%'; b.style.top=p[1]+'%'; b.setAttribute('aria-label','note '+(i+1)); b.onclick=()=>sel(i); wrap.appendChild(b);});
+    const li=document.createElement('li'); li.dataset.i=i; li.innerHTML='<span class="n">'+(i+1)+'</span><span>'+it.t+'</span>';
+    if(it.cmp){const s=document.createElement('button'); s.className='see'; s.textContent='See it ▶'; s.onclick=e=>{e.stopPropagation(); showCompare(it.cmp[0],it.cmp[1]);}; li.appendChild(s);}
+    li.onclick=()=>sel(i); list.appendChild(li);
+  });
+}
+// dream_grid.png is 1950 x 1455: cell (col c, row r) top-left near (57+271c, 55+282r)
+const g=(c,r)=>[(57+271*c+70)/1950*100,(55+282*r+80)/1455*100];
+hotspots('gridWrap','gridCaps',[
+  {t:'<b>τ = 0:</b> almost every pipe has its gap at the same height. The real game draws a random height for each pipe, so the dream repeats one pipe instead of imagining new ones. This resembles the <b>mode collapse</b> (the model producing the same thing over and over) that World Models saw at low τ in Doom.', pts:[g(1,0),g(4,0)], cmp:[0,4]},
+  {t:'<b>From τ = 0.1:</b> the bird fades in some frames.', pts:[g(1,1)], cmp:[0,1]},
+  {t:'<b>From τ = 0.8:</b> the bird sometimes appears as two faint copies, as if M blended two possible positions.', pts:[g(0,2)], cmp:[3,4]},
+  {t:'<b>τ = 1.2 and 1.5:</b> a pipe can fade as it leaves the screen.', cmp:[5,6]},
+  {t:'<b>τ = 2:</b> a pipe smears at step 50, and the bird blurs at step 200.', pts:[g(1,3),g(4,3)], cmp:[4,7]},
+  {t:'<b>τ = 5:</b> a pipe smears by step 50, and by the last step the pipes are breaking apart.', pts:[g(1,4),g(6,4)], cmp:[7,8]},
+]);
+// change_maps.png is 1950 x 465
+const m=(x,y)=>[x/1950*100,y/465*100];
+hotspots('mapWrap','mapCaps',[
+  {t:'The ground strip at the bottom barely changes at any τ.', pts:[m(880,370)]},
+  {t:'The band where the pipe gaps sit is quiet too, apart from the bird.', pts:[m(620,175)]},
+  {t:'Almost all of C comes from the scrolling pipes, and it is largest where they pass in front of the white clouds.', pts:[m(1300,290)]},
+  {t:'As τ rises, every moving region gets brighter, the bird\'s patch stretches up and down, and the quiet band narrows as the gap heights spread out. At τ = 5, vertical streaks appear where pipes flicker and smear.', pts:[m(1660,100)]},
+]);
+
+/* ---------- results table + chart ---------- */
+const R=[[0,'0.0224','0.0159','1.000','1.000'],[0.1,'0.0227','0.0159','1.013','1.000'],[0.5,'0.0234','0.0161','1.045','1.013'],
+ [0.8,'0.0237','0.0162','1.058','1.019'],[1,'0.0242','0.0163','1.080','1.025'],[1.2,'0.0246','0.0164','1.098','1.031'],
+ [1.5,'0.0260','0.0162','1.161','1.019'],[2,'0.0274','0.0163','1.223','1.025'],[5,'0.0425','0.0155','1.897','0.975']];
+const tb=document.querySelector('#restable tbody');
+R.forEach(r=>{const tr=document.createElement('tr'); if(r[0]===1.2||r[0]===2||r[0]===5) tr.className='hl'; tr.innerHTML='<td>'+r[0]+'</td>'+r.slice(1).map(v=>'<td>'+v+'</td>').join(''); tb.appendChild(tr);});
+(function chart(){
+  const svg=document.getElementById('chart'), NS_='http://www.w3.org/2000/svg';
+  const L=90,Rr=860,T=40,B=440, xmax=5, ymin=0.9, ymax=2.0;
+  const X=v=>L+v/xmax*(Rr-L), Y=v=>B-(v-ymin)/(ymax-ymin)*(B-T);
+  const el=(n,a,txt)=>{const e=document.createElementNS(NS_,n); for(const k in a)e.setAttribute(k,a[k]); if(txt!==undefined)e.textContent=txt; svg.appendChild(e); return e;};
+  // shaded gap 2..5
+  el('rect',{x:X(2),y:T,width:X(5)-X(2),height:B-T,fill:'#f1efe8'});
+  el('text',{x:X(2)+14,y:Y(1.95),'text-anchor':'start','font-size':19,fill:'#4a5060','font-weight':700,stroke:'#f1efe8','stroke-width':6,'paint-order':'stroke'},'No runs between τ = 2 and 5:');
+  el('text',{x:X(2)+14,y:Y(1.95)+24,'text-anchor':'start','font-size':19,fill:'#4a5060','font-weight':700,stroke:'#f1efe8','stroke-width':6,'paint-order':'stroke'},'line drawn straight');
+  for(let v=1.0; v<=2.0001; v+=0.2){el('line',{x1:L,x2:Rr,y1:Y(v),y2:Y(v),stroke:'#e2dfd5','stroke-width':1.5}); el('text',{x:L-12,y:Y(v)+6,'text-anchor':'end','font-size':19},v.toFixed(1)+'×');}
+  [0,1,2,3,4,5].forEach(v=>el('text',{x:X(v),y:B+30,'text-anchor':'middle','font-size':19},v));
+  el('line',{x1:L,x2:Rr,y1:B,y2:B,stroke:'#14171f','stroke-width':2}); el('line',{x1:L,x2:L,y1:T,y2:B,stroke:'#14171f','stroke-width':2});
+  el('text',{x:(L+Rr)/2,y:B+66,'text-anchor':'middle','font-size':21,'font-weight':700},'temperature τ');
+  el('text',{x:24,y:(T+B)/2,'text-anchor':'middle','font-size':21,'font-weight':700,transform:'rotate(-90 24 '+((T+B)/2)+')'},'relative to τ = 0');
+  const series=[{i:3,col:'#D55E00',name:'C (change)',dash:''},{i:4,col:'#0072B2',name:'P (variance)',dash:''}];
+  series.forEach(s=>{
+    const pts=R.map(r=>[X(r[0]),Y(+r[s.i])]);
+    el('polyline',{points:pts.slice(0,8).map(p=>p.join(',')).join(' '),fill:'none',stroke:s.col,'stroke-width':4});
+    el('line',{x1:pts[7][0],y1:pts[7][1],x2:pts[8][0],y2:pts[8][1],stroke:s.col,'stroke-width':3,'stroke-dasharray':'10 8'});
+    pts.forEach((p,j)=>{ if(s.i===3) el('circle',{cx:p[0],cy:p[1],r:7,fill:s.col,stroke:'#fff','stroke-width':2});
+      else el('rect',{x:p[0]-6.5,y:p[1]-6.5,width:13,height:13,fill:s.col,stroke:'#fff','stroke-width':2}); });
+  });
+  el('text',{x:X(4.3),y:Y(1.80),'text-anchor':'end','font-size':21,'font-weight':800,fill:'#D55E00'},'● C: 1.897× at τ = 5');
+  el('text',{x:X(5)-18,y:Y(1.05),'text-anchor':'end','font-size':21,'font-weight':800,fill:'#0072B2'},'■ P: 0.975× at τ = 5');
+  
+})();
+
+/* ---------- decision cards ---------- */
+const CARDS=[
+ ['Flappy Bird','One action (flap), and a screen with only a bird, pipes and a background, so a broken dream is easy to see.'],
+ ['A heuristic policy for most data','A random policy crashes before the first pipe, so the model would never see pipes being passed.'],
+ ['Random actions with a safety check','The randomness gives varied play, and the check stops it from crashing the bird right away.'],
+ ['Keeping 20% purely random episodes','So crashes stay in the data.'],
+ ['A 500-step cap and 250 episodes','Longer episodes include more pipes, and the total stays near 100k frames, which fits in memory for VAE training.'],
+ ['β = 0.1 instead of the standard 1','At β = 0.5 only 9 of 32 latent dimensions were active and changing τ barely changed the dreams. At β = 0.1 the count rose to 11 and the effect of τ became visible.'],
+ ['A mixture density output on M','It gives a full distribution over the next latent instead of a single guess, and temperature works by reshaping that distribution.'],
+ ['One scalar action instead of one-hot','There are only two actions, so a single 0/1 number is enough.'],
+ ['Warming up M on 10 real frames','The LSTM\'s memory starts from real play instead of empty.'],
+ ['Seeding from the longest episode','It has enough real actions for the 10-step warm-up plus all 300 dream steps.'],
+ ['Replaying the real actions','The action input stays realistic, so the only thing changing between dreams is τ.'],
+ ['The same random seed for every τ','Any difference between two dreams comes from τ alone.'],
+ ['These nine temperatures','τ = 0 is a deterministic baseline. τ = 0.1 is where World Models reported mode collapse in Doom. 0.5 to 1.5 surround τ = 1 and the τ = 1.15 that worked best for World Models\' Doom controllers. τ = 2 and τ = 5 go well past that range to find where the dreams break.'],
+ ['No controller (C)','Our question is about the dreams themselves, and V and M are all we need to generate and score them. Training C inside our dreams would also need M to predict when the bird dies, which our M does not do.'],
+];
+const cardsEl=document.getElementById('cards');
+cardsEl.innerHTML=CARDS.map(([f,b])=>'<div class="dcard"><h3>'+f+'</h3><p>'+b+'</p></div>').join('');
+
+/* ---------- nav highlight + presenter mode ---------- */
+const secs=[...document.querySelectorAll('section')];
+const links=[...document.querySelectorAll('nav a.sec')];
+let cur=0;
+const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){cur=secs.indexOf(e.target); links.forEach((l,i)=>l.classList.toggle('active',i===cur)); document.getElementById('presInd').textContent=(cur+1)+' / '+secs.length;}});},{rootMargin:'-45% 0px -50% 0px'});
+secs.forEach(s=>io.observe(s));
+function go(i){i=Math.max(0,Math.min(secs.length-1,i)); secs[i].scrollIntoView({behavior:'smooth',block:'start'}); cur=i;}
+function togglePres(){document.body.classList.toggle('presenter'); go(cur);}
+document.getElementById('presBtn').onclick=togglePres;
+document.addEventListener('keydown',e=>{
+  const tag=(e.target.tagName||'').toLowerCase();
+  if(tag==='input'||tag==='select'||tag==='textarea') return;
+  if(e.key==='p'||e.key==='P'){togglePres(); return;}
+  if(!document.body.classList.contains('presenter')) return;
+  if(['ArrowRight','ArrowDown','PageDown'].includes(e.key)){e.preventDefault(); go(cur+1);}
+  else if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){e.preventDefault(); go(cur-1);}
+  else if(e.key===' '){e.preventDefault(); setPlaying(!state.playing);}
+});
+})();
+</script>
+</body>
+</html>
